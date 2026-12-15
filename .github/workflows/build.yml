@@ -23,14 +23,14 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Fetch AOSP testkey
+      - name: Prepare keystore
         run: |
           set -e
-          curl -fsSL "https://android.googlesource.com/platform/build/+/refs/heads/main/target/product/security/testkey.pk8?format=TEXT" | base64 -d > "$RUNNER_TEMP/testkey.pk8"
-          curl -fsSL "https://android.googlesource.com/platform/build/+/refs/heads/main/target/product/security/testkey.x509.pem?format=TEXT" | base64 -d > "$RUNNER_TEMP/testkey.x509.pem"
-          openssl pkcs8 -inform DER -in "$RUNNER_TEMP/testkey.pk8" -nocrypt -out "$RUNNER_TEMP/testkey.key"
-          openssl pkcs12 -export -inkey "$RUNNER_TEMP/testkey.key" -in "$RUNNER_TEMP/testkey.x509.pem" -name testkey -out "$RUNNER_TEMP/testkey.p12" -passout pass:android
-          keytool -importkeystore -srckeystore "$RUNNER_TEMP/testkey.p12" -srcstoretype PKCS12 -srcalias testkey -destkeystore "$RUNNER_TEMP/testkey.jks" -deststoretype JKS -deststorepass android -destkeypass android -noprompt
+          openssl pkcs12 -export -inkey signing/testkey.key.pem -in signing/testkey.x509.pem \
+            -name testkey -out "$RUNNER_TEMP/testkey.p12" -passout pass:android
+          keytool -importkeystore -srckeystore "$RUNNER_TEMP/testkey.p12" -srcstoretype PKCS12 \
+            -srcalias testkey -destkeystore "$RUNNER_TEMP/testkey.jks" -deststoretype JKS \
+            -deststorepass android -destkeypass android -noprompt
           {
             echo "KEYSTORE_PATH=$RUNNER_TEMP/testkey.jks"
             echo "KEYSTORE_PASS=android"
@@ -41,7 +41,8 @@ jobs:
       - name: Build release
         run: |
           set -o pipefail
-          gradle :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"
+          echo "build start $(date -u)" > "$RUNNER_TEMP/build.log"
+          gradle :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
       - name: Upload APK
         if: always()
@@ -55,7 +56,7 @@ jobs:
         if: always()
         run: |
           mkdir -p ci
-          tail -n 800 "$RUNNER_TEMP/build.log" > ci/build.log || true
+          if [ -f "$RUNNER_TEMP/build.log" ]; then tail -n 800 "$RUNNER_TEMP/build.log" > ci/build.log; else echo "no build log produced" > ci/build.log; fi
           git config user.name "ci"
           git config user.email "ci@users.noreply.github.com"
           git checkout -B ci-logs
