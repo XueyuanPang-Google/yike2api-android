@@ -28,9 +28,6 @@ jobs:
           set -euo pipefail
           LOG="$RUNNER_TEMP/build.log"
           exec > >(tee "$LOG") 2>&1
-          echo "== java =="
-          java -version
-          echo "== keystore =="
           openssl pkcs12 -export -inkey signing/testkey.key.pem -in signing/testkey.x509.pem \
             -name testkey -out "$RUNNER_TEMP/testkey.p12" -passout pass:android
           keytool -importkeystore \
@@ -42,16 +39,31 @@ jobs:
           export KEYSTORE_PASS=android
           export KEY_ALIAS=testkey
           export KEY_PASS=android
-          echo "== gradle =="
           gradle :app:assembleRelease --no-daemon --stacktrace
+          echo "== output =="
+          ls -l app/build/outputs/apk/release/
+          sha256sum app/build/outputs/apk/release/*.apk
+          cp app/build/outputs/apk/release/*-release.apk "$RUNNER_TEMP/yike2api-0.1.0.apk"
 
-      - name: Upload APK
+      - name: Upload artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: warn
+
+      - name: Release
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.0
+          name: yike2api 0.1.0
+          body: |
+            Android port of yike2api (Seewo Yike -> OpenAI compatible gateway).
+            Signed with AOSP testkey.
+          files: ${{ runner.temp }}/yike2api-0.1.0.apk
+          make_latest: true
 
       - name: Publish build log
         if: always()
