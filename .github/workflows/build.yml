@@ -23,26 +23,27 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Prepare keystore
+      - name: Build
         run: |
-          set -e
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/build.log"
+          exec > >(tee "$LOG") 2>&1
+          echo "== java =="
+          java -version
+          echo "== openssl =="
+          openssl version
+          echo "== keystore =="
           openssl pkcs12 -export -inkey signing/testkey.key.pem -in signing/testkey.x509.pem \
             -name testkey -out "$RUNNER_TEMP/testkey.p12" -passout pass:android
           keytool -importkeystore -srckeystore "$RUNNER_TEMP/testkey.p12" -srcstoretype PKCS12 \
             -srcalias testkey -destkeystore "$RUNNER_TEMP/testkey.jks" -deststoretype JKS \
             -deststorepass android -destkeypass android -noprompt
-          {
-            echo "KEYSTORE_PATH=$RUNNER_TEMP/testkey.jks"
-            echo "KEYSTORE_PASS=android"
-            echo "KEY_ALIAS=testkey"
-            echo "KEY_PASS=android"
-          } >> "$GITHUB_ENV"
-
-      - name: Build release
-        run: |
-          set -o pipefail
-          echo "build start $(date -u)" > "$RUNNER_TEMP/build.log"
-          gradle :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee -a "$RUNNER_TEMP/build.log"
+          export KEYSTORE_PATH="$RUNNER_TEMP/testkey.jks"
+          export KEYSTORE_PASS=android
+          export KEY_ALIAS=testkey
+          export KEY_PASS=android
+          echo "== gradle =="
+          gradle :app:assembleRelease --no-daemon --stacktrace
 
       - name: Upload APK
         if: always()
@@ -56,10 +57,10 @@ jobs:
         if: always()
         run: |
           mkdir -p ci
-          if [ -f "$RUNNER_TEMP/build.log" ]; then tail -n 800 "$RUNNER_TEMP/build.log" > ci/build.log; else echo "no build log produced" > ci/build.log; fi
+          if [ -f "$RUNNER_TEMP/build.log" ]; then tail -n 900 "$RUNNER_TEMP/build.log" > ci/build.log; else echo "no build log produced" > ci/build.log; fi
           git config user.name "ci"
           git config user.email "ci@users.noreply.github.com"
           git checkout -B ci-logs
           git add -f ci/build.log
-          git commit -m "ci log" || true
+          git commit -m "ci log: $(date -u +%FT%TZ)" || true
           git push -f origin ci-logs || true
