@@ -30,13 +30,13 @@ jobs:
           exec > >(tee "$LOG") 2>&1
           echo "== java =="
           java -version
-          echo "== openssl =="
-          openssl version
           echo "== keystore =="
           openssl pkcs12 -export -inkey signing/testkey.key.pem -in signing/testkey.x509.pem \
             -name testkey -out "$RUNNER_TEMP/testkey.p12" -passout pass:android
-          keytool -importkeystore -srckeystore "$RUNNER_TEMP/testkey.p12" -srcstoretype PKCS12 \
-            -srcalias testkey -destkeystore "$RUNNER_TEMP/testkey.jks" -deststoretype JKS \
+          keytool -importkeystore \
+            -srckeystore "$RUNNER_TEMP/testkey.p12" -srcstoretype PKCS12 \
+            -srcstorepass android -srcalias testkey -srckeypass android \
+            -destkeystore "$RUNNER_TEMP/testkey.jks" -deststoretype JKS \
             -deststorepass android -destkeypass android -noprompt
           export KEYSTORE_PATH="$RUNNER_TEMP/testkey.jks"
           export KEYSTORE_PASS=android
